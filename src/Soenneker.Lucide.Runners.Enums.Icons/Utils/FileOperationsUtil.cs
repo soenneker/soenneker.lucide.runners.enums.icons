@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -92,14 +91,16 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
         List<string> iconFiles = await _directoryUtil.GetFilesByExtension(iconsDirectory, ".svg", cancellationToken: cancellationToken);
 
-        string[] enumMembers = iconFiles.Select(Path.GetFileNameWithoutExtension)
-                                        .Where(name => !string.IsNullOrWhiteSpace(name))
-                                        .Select(name => name!)
-                                        .OrderBy(name => name, StringComparer.Ordinal)
-                                        .Select(ToEnumMemberName)
-                                        .ToArray();
+        var enumMembers = new List<string>(iconFiles.Count);
+        foreach (string file in iconFiles)
+        {
+            string name = Path.GetFileNameWithoutExtension(file);
+            if (!string.IsNullOrWhiteSpace(name))
+                enumMembers.Add(name);
+        }
 
-        using var builder = new PooledStringBuilder();
+        enumMembers.Sort(StringComparer.Ordinal);
+        using var builder = new PooledStringBuilder(checked(256 + enumMembers.Count * 110));
         builder.Append("namespace Soenneker.Lucide.Enums.Icons;\n");
         builder.Append('\n');
         builder.Append("/// <summary>\n");
@@ -108,17 +109,34 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         builder.Append("public enum LucideIcon\n");
         builder.Append("{\n");
 
-        for (var i = 0; i < enumMembers.Length; i++)
+        for (var i = 0; i < enumMembers.Count; i++)
         {
             builder.Append("    /// <summary>\n");
             builder.Append("    /// Represents the ");
-            builder.Append(ToCommentValue(enumMembers[i]));
+            string memberName = ToEnumMemberName(enumMembers[i]);
+
+            for (var j = 0; j < memberName.Length; j++)
+            {
+                char character = memberName[j];
+
+                if (j > 0 && char.IsUpper(character))
+                {
+                    char previous = memberName[j - 1];
+                    char? next = j + 1 < memberName.Length ? memberName[j + 1] : null;
+
+                    if (char.IsLower(previous) || char.IsDigit(previous) || next.HasValue && char.IsLower(next.Value))
+                        builder.Append(' ');
+                }
+
+                builder.Append(char.ToLowerInvariant(character));
+            }
+
             builder.Append(" value.\n");
             builder.Append("    /// </summary>\n");
             builder.Append("    ");
-            builder.Append(enumMembers[i]);
+            builder.Append(memberName);
 
-            if (i < enumMembers.Length - 1)
+            if (i < enumMembers.Count - 1)
                 builder.Append(',');
 
             builder.Append('\n');
@@ -129,46 +147,19 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         return builder.ToString();
     }
 
-    private static string ToCommentValue(string memberName)
-    {
-        using var builder = new PooledStringBuilder(memberName.Length * 2);
-
-        for (var i = 0; i < memberName.Length; i++)
-        {
-            char character = memberName[i];
-
-            if (i > 0 && char.IsUpper(character))
-            {
-                char previous = memberName[i - 1];
-                char? next = i + 1 < memberName.Length ? memberName[i + 1] : null;
-
-                if (char.IsLower(previous) || char.IsDigit(previous) || next.HasValue && char.IsLower(next.Value))
-                    builder.Append(' ');
-            }
-
-            builder.Append(char.ToLowerInvariant(character));
-        }
-
-        return builder.ToString();
-    }
-
     private static string ToEnumMemberName(string iconName)
     {
-        string memberName = string.Concat(iconName.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(ToPascalToken));
-
-        if (CSharpKeywords.Contains(iconName))
-            memberName += CSharpKeywordSuffix;
-
-        return memberName;
-    }
-
-    private static string ToPascalToken(string token)
-    {
-        using var builder = new PooledStringBuilder(token.Length);
+        using var builder = new PooledStringBuilder(iconName.Length + CSharpKeywordSuffix.Length);
         var capitalizeNextLetter = true;
 
-        foreach (char character in token)
+        foreach (char character in iconName)
         {
+            if (character == '-')
+            {
+                capitalizeNextLetter = true;
+                continue;
+            }
+
             if (char.IsDigit(character))
             {
                 builder.Append(character);
@@ -179,6 +170,9 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
             builder.Append(capitalizeNextLetter ? char.ToUpperInvariant(character) : char.ToLowerInvariant(character));
             capitalizeNextLetter = false;
         }
+
+        if (CSharpKeywords.Contains(iconName))
+            builder.Append(CSharpKeywordSuffix);
 
         return builder.ToString();
     }
