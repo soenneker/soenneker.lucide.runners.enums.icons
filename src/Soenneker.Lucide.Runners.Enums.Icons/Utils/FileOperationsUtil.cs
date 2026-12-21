@@ -91,15 +91,28 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
         List<string> iconFiles = await _directoryUtil.GetFilesByExtension(iconsDirectory, ".svg", cancellationToken: cancellationToken);
 
+        return RenderEnum(iconFiles);
+    }
+
+    private static string RenderEnum(List<string> iconFiles)
+    {
         var enumMembers = new List<string>(iconFiles.Count);
+        bool sorted = true;
         foreach (string file in iconFiles)
         {
             string name = Path.GetFileNameWithoutExtension(file);
-            if (!string.IsNullOrWhiteSpace(name))
-                enumMembers.Add(name);
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            if (sorted && enumMembers.Count > 0 && string.CompareOrdinal(enumMembers[^1], name) > 0)
+                sorted = false;
+            enumMembers.Add(name);
         }
 
-        enumMembers.Sort(StringComparer.Ordinal);
+        if (!sorted)
+            enumMembers.Sort(StringComparer.Ordinal);
+
+        Span<char> shortName = stackalloc char[128];
         using var builder = new PooledStringBuilder(checked(256 + enumMembers.Count * 110));
         builder.Append("namespace Soenneker.Lucide.Enums.Icons;\n");
         builder.Append('\n');
@@ -111,10 +124,38 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
         for (var i = 0; i < enumMembers.Count; i++)
         {
-            builder.Append("    /// <summary>\n");
-            builder.Append("    /// Represents the ");
-            string memberName = ToEnumMemberName(enumMembers[i]);
+            builder.Append("    /// <summary>\n    /// Represents the ");
+            string iconName = enumMembers[i];
+            Span<char> member = iconName.Length + CSharpKeywordSuffix.Length <= shortName.Length
+                ? shortName : new char[iconName.Length + CSharpKeywordSuffix.Length];
+            int written = 0;
+            bool capitalize = true;
+            foreach (char character in iconName)
+            {
+                if (character == '-')
+                {
+                    capitalize = true;
+                    continue;
+                }
 
+                if (char.IsDigit(character))
+                {
+                    member[written++] = character;
+                    capitalize = true;
+                    continue;
+                }
+
+                member[written++] = capitalize ? char.ToUpperInvariant(character) : char.ToLowerInvariant(character);
+                capitalize = false;
+            }
+
+            if (CSharpKeywords.Contains(iconName))
+            {
+                CSharpKeywordSuffix.CopyTo(member[written..]);
+                written += CSharpKeywordSuffix.Length;
+            }
+
+            ReadOnlySpan<char> memberName = member[..written];
             for (var j = 0; j < memberName.Length; j++)
             {
                 char character = memberName[j];
@@ -131,9 +172,7 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
                 builder.Append(char.ToLowerInvariant(character));
             }
 
-            builder.Append(" value.\n");
-            builder.Append("    /// </summary>\n");
-            builder.Append("    ");
+            builder.Append(" value.\n    /// </summary>\n    ");
             builder.Append(memberName);
 
             if (i < enumMembers.Count - 1)
@@ -143,36 +182,6 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         }
 
         builder.Append("}\n");
-
-        return builder.ToString();
-    }
-
-    private static string ToEnumMemberName(string iconName)
-    {
-        using var builder = new PooledStringBuilder(iconName.Length + CSharpKeywordSuffix.Length);
-        var capitalizeNextLetter = true;
-
-        foreach (char character in iconName)
-        {
-            if (character == '-')
-            {
-                capitalizeNextLetter = true;
-                continue;
-            }
-
-            if (char.IsDigit(character))
-            {
-                builder.Append(character);
-                capitalizeNextLetter = true;
-                continue;
-            }
-
-            builder.Append(capitalizeNextLetter ? char.ToUpperInvariant(character) : char.ToLowerInvariant(character));
-            capitalizeNextLetter = false;
-        }
-
-        if (CSharpKeywords.Contains(iconName))
-            builder.Append(CSharpKeywordSuffix);
 
         return builder.ToString();
     }
