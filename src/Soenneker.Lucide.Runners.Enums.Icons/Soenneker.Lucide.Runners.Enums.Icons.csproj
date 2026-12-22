@@ -23,11 +23,11 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Extensions.LoggerConfiguration" Version="11.0.1534" />
+        <PackageReference Include="Soenneker.Extensions.LoggerConfiguration" Version="11.0.1536" />
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
         <PackageReference Include="Soenneker.Hashing.XxHash" Version="11.0.160" />
         <PackageReference Include="Soenneker.Git.Util" Version="11.0.4033" />
-        <PackageReference Include="Soenneker.Utils.Dotnet" Version="11.0.2773" />
+        <PackageReference Include="Soenneker.Utils.Dotnet" Version="11.0.2774" />
 </ItemGroup>
     <ItemGroup>
     </ItemGroup>
