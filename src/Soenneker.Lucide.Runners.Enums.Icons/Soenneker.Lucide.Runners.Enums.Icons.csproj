@@ -28,7 +28,7 @@
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
         <PackageReference Include="Soenneker.Hashing.XxHash" Version="11.0.165" />
         <PackageReference Include="Soenneker.Git.Util" Version="11.0.4062" />
-        <PackageReference Include="Soenneker.Utils.Dotnet" Version="11.0.2789" />
+        <PackageReference Include="Soenneker.Utils.Dotnet" Version="11.0.2790" />
 </ItemGroup>
     <ItemGroup>
     </ItemGroup>
